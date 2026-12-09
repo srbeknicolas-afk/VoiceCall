@@ -274,10 +274,10 @@ function show(id){['screenName','screenMain','screenCall'].forEach(s=>$(s).class
 // Heslo v souboru není. Je tu jen veřejný klíč a soukromý klíč zašifrovaný heslem.
 // Admin příkazy (vyhodit, ztišit, warning) jsou podepsané a ostatní klienty je ověřují.
 const ADMIN_NAME='knycu';
-const ADMIN_PUB='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE49aFvO4Dd0W2ThA1fP6hGm4Jdq8Ia+Ms8f4cvDQxekUp9hKYWSyncDUblM0x8jfcfaqoF8MsJDa7F/L+i2OOzg==';
-const ADMIN_ENC='CbTG+8bPqOmi8MnevNmYSj18k6HExhwS8UFIjnHWidmrSAO3XvM1KoF6plj7dQlNcDOsl5IZ1j4MvmJGe4JjYbZ6cZS6bWoIyqMidOehmATJe/0SU3cKbkHyKW1QRAVfs8bfcQlbzKGI3al0SUTq6J47LlC4T4JdOQV6suH8216rb3An3vkRfm/DjEnpkvpuC+rohJB8Dnxvew==';
-const ADMIN_SALT='vLbNcySxhmvI2/Ou9jbSXg==';
-const ADMIN_IV='AChZ/i0sZR+h5aam';
+const ADMIN_PUB='MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjjBwuAfsc+k8//hL7i/FkYuhvEx/dIoq8xNSnN3Wqd0MzulKTyQRcVGwmZdieUYLixCQ0sZmhrE1DtJy7hbpoQ==';
+const ADMIN_ENC='iFvSSwKjh4S7ZY7M15AHFoWrVNLHMsa6aWbLtNS+qyaKN36/krVQbVDsmMy+PK/X8BOeNfrwmvdYxWhUm1XXG6+f0dK7R76X9nPxyo6RmVmChDBMMGRO4YYB2acBsIBgKK/y1tmzGWU1vUdOeqlJNtCMLJZ5/RpiosDcqxI5I9uNWbjnvOgm42qlaFtWK4WMRZrgwe6YGLhlgA==';
+const ADMIN_SALT='hE7nTRQQthxwfKMvq8CfeQ==';
+const ADMIN_IV='hORLOp6jweA9uOOt';
 const ADMIN_ITER=250000;
 let isAdmin=false, forceMuted=false, adminKey=null, adminPub=null;
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
