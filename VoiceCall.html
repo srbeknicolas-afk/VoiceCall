@@ -100,7 +100,19 @@ label{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
 .msg.mine{align-self:flex-end;background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
 .msg .who{font-size:11px;opacity:.75;margin-bottom:2px;white-space:normal}
 .chatempty{color:var(--muted);text-align:center;margin:auto;font-size:13px}
-.chatform{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}
+.chatform{display:flex;flex-direction:column;gap:8px;padding:12px;border-top:1px solid var(--border)}
+.chatrow{display:flex;gap:8px;align-items:center}
+#chatPlus{width:42px;height:42px;font-size:24px;line-height:1;flex:none}
+.chatprev{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:8px}
+.chatprev img{max-height:70px;max-width:96px;object-fit:contain;border-radius:6px}
+.chatprev span{flex:1;font-size:12px;color:var(--muted)}
+.chatprev .iconbtn{width:30px;height:30px;font-size:14px;flex:none}
+.chatimg{display:block;max-width:100%;max-height:220px;border-radius:8px;margin-top:4px;cursor:zoom-in;object-fit:contain}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:50;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+.viewer img{max-width:90vw;max-height:85vh;user-select:none;-webkit-user-drag:none;cursor:grab;transform-origin:center center;will-change:transform}
+.vtools{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:999px;padding:6px 10px;z-index:2;color:var(--text)}
+.vtools button{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:999px;min-width:36px;height:36px;cursor:pointer;font-size:18px;padding:0 10px}
+.vtools span{min-width:48px;text-align:center;font-size:13px}
 .chatform input[type=text]{margin:0;flex:1}
 .chatform .btn{width:auto;padding:0 16px}
 </style>
@@ -164,9 +176,20 @@ label{display:block;color:var(--muted);font-size:13px;margin-bottom:4px}
   <div class="chathead"><span>Chat</span><button class="iconbtn" id="chatClose" title="Zavřít chat" style="width:34px;height:34px;font-size:18px">✕</button></div>
   <div class="chatlist" id="chatList"><div class="chatempty" id="chatEmpty">Zatím tu nikdo nic nenapsal.</div></div>
   <form class="chatform" id="chatForm">
-    <input type="text" id="chatInput" maxlength="500" placeholder="Napiš zprávu…" autocomplete="off">
-    <button class="btn" type="submit">Poslat</button>
+    <div class="chatprev hidden" id="chatPrev"><img id="chatPrevImg" alt="náhled"><span>Obrázek se pošle po stisku Enter</span><button type="button" class="iconbtn" id="chatPrevX" title="Odebrat obrázek">✕</button></div>
+    <div class="chatrow">
+      <button type="button" class="iconbtn" id="chatPlus" title="Přidat obrázek (nebo Ctrl+V)">+</button>
+      <input type="file" id="chatFile" accept="image/*" class="hidden">
+      <input type="text" id="chatInput" maxlength="500" placeholder="Zpráva…" title="Ctrl+V vloží obrázek" autocomplete="off">
+      <button class="btn" type="submit">Poslat</button>
+    </div>
   </form>
+</div>
+
+<!-- PROHLÍŽEČ OBRÁZKŮ -->
+<div id="viewer" class="viewer hidden">
+  <div class="vtools"><button type="button" id="vOut" title="Oddálit">−</button><span id="vPct">100%</span><button type="button" id="vIn" title="Přiblížit">+</button><button type="button" id="vReset" title="Původní velikost">1:1</button><button type="button" id="vClose" title="Zavřít">✕</button></div>
+  <img id="vImg" alt="">
 </div>
 
 <!-- NASTAVENÍ -->
@@ -560,38 +583,138 @@ function updateBadge(){
   b.textContent=unread>99?'99+':String(unread);
   b.classList.toggle('hidden',unread<=0);
 }
-function addMsg(who,text,mine){
+const IMG_RE=/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+\/=]+$/;
+const MAX_IMG=3000000;
+function validImg(s){ return typeof s==='string' && s.length<=MAX_IMG && IMG_RE.test(s); }
+function addMsg(who,text,mine,img){
   const list=$('chatList'); const em=$('chatEmpty'); if(em) em.remove();
   const near=list.scrollHeight-list.scrollTop-list.clientHeight<80;
   const d=document.createElement('div'); d.className='msg'+(mine?' mine':'');
   const w=document.createElement('div'); w.className='who';
   const t=new Date(); w.textContent=who+' · '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
-  const b=document.createElement('div'); b.textContent=text;
-  d.append(w,b); list.appendChild(d);
+  d.appendChild(w);
+  if(img){
+    const im=document.createElement('img'); im.className='chatimg'; im.src=img; im.alt='obrázek'; im.title='Klikni pro zvětšení';
+    im.onclick=()=>openViewer(img);
+    im.onload=()=>{ if(mine||near) list.scrollTop=list.scrollHeight; };
+    d.appendChild(im);
+  }
+  if(text){ const b=document.createElement('div'); b.textContent=text; d.appendChild(b); }
+  list.appendChild(d);
   while(list.children.length>300) list.firstChild.remove();
   if(mine||near) list.scrollTop=list.scrollHeight;
 }
 function onChat(e,d){
-  const text=String(d.text||'').slice(0,500).trim(); if(!text) return;
-  addMsg(e.name+(e.admin?' 🛡':''),text,false);
+  const text=String(d.text||'').slice(0,500).trim();
+  const img=validImg(d.img)?d.img:null;
+  if(!text&&!img) return;
+  addMsg(e.name+(e.admin?' 🛡':''),text,false,img);
   if(!chatOpen()){ unread++; updateBadge(); sfx.click(); }
 }
-function sendChat(text){
-  text=text.trim().slice(0,500); if(!text) return;
-  Object.values(peers).forEach(p=>{ try{ if(p.conn&&p.conn.open!==false) p.conn.send({t:'chat',text}); }catch(_){} });
-  addMsg(myName+(isAdmin?' 🛡':''),text,true);
+function sendChat(text,img){
+  text=(text||'').trim().slice(0,500); if(!text&&!img) return;
+  const m={t:'chat',text}; if(img) m.img=img;
+  Object.values(peers).forEach(p=>{ try{ if(p.conn&&p.conn.open!==false) p.conn.send(m); }catch(_){} });
+  addMsg(myName+(isAdmin?' 🛡':''),text,true,img);
 }
+
+// --- obrázky: příprava (zmenšení), náhled před odesláním ---
+let pendingImg=null;
+function setPending(url){
+  pendingImg=url||null;
+  $('chatPrev').classList.toggle('hidden',!url);
+  $('chatPrevImg').src=url||'';
+}
+function readURL(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(file); }); }
+async function loadBitmap(file){
+  if(window.createImageBitmap){ try{ return await createImageBitmap(file); }catch(e){} }
+  const url=URL.createObjectURL(file);
+  try{ return await new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=rej; im.src=url; }); }
+  finally{ setTimeout(()=>URL.revokeObjectURL(url),5000); }
+}
+async function processImage(file){
+  if(file.type==='image/gif' && file.size<=1500000){ const u=await readURL(file); if(validImg(u)) return u; }
+  const bmp=await loadBitmap(file);
+  const w0=bmp.width||bmp.naturalWidth, h0=bmp.height||bmp.naturalHeight;
+  let max=1600, q=0.88;
+  for(let i=0;i<6;i++){
+    const k=Math.min(1,max/Math.max(w0,h0));
+    const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w0*k)); c.height=Math.max(1,Math.round(h0*k));
+    const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(bmp,0,0,c.width,c.height);
+    const u=c.toDataURL('image/jpeg',q);
+    if(u.length<=2000000 && validImg(u)) return u;
+    max=Math.round(max*0.75); q=Math.max(0.6,q-0.08);
+  }
+  throw new Error('big');
+}
+async function takeFile(file){
+  if(!file||!/^image\//.test(file.type)) return;
+  try{ setPending(await processImage(file)); $('chatInput').focus(); }
+  catch(e){ toast('Obrázek se nepodařilo načíst nebo je příliš velký.'); }
+}
+
+// --- prohlížeč obrázků (přiblížení, oddálení, posun) ---
+const V={s:1,x:0,y:0};
+let vDrag=null;
+function vApply(){ $('vImg').style.transform='translate('+V.x+'px,'+V.y+'px) scale('+V.s+')'; $('vPct').textContent=Math.round(V.s*100)+'%'; }
+function vZoom(f,cx,cy){
+  const s2=Math.min(8,Math.max(0.2,V.s*f)), r=s2/V.s;
+  V.x=cx-(cx-V.x)*r; V.y=cy-(cy-V.y)*r; V.s=s2; vApply();
+}
+function vReset(){ V.s=1;V.x=0;V.y=0; vApply(); }
+function openViewer(src){ vReset(); $('vImg').src=src; $('viewer').classList.remove('hidden'); }
+function closeViewer(){ $('viewer').classList.add('hidden'); $('vImg').removeAttribute('src'); vDrag=null; }
+$('vIn').onclick=()=>vZoom(1.25,0,0);
+$('vOut').onclick=()=>vZoom(0.8,0,0);
+$('vReset').onclick=vReset;
+$('vClose').onclick=closeViewer;
+$('viewer').addEventListener('click',e=>{ if(e.target===$('viewer')) closeViewer(); });
+$('viewer').addEventListener('wheel',e=>{
+  e.preventDefault();
+  vZoom(e.deltaY<0?1.15:1/1.15,e.clientX-innerWidth/2,e.clientY-innerHeight/2);
+},{passive:false});
+$('vImg').addEventListener('pointerdown',e=>{ vDrag={px:e.clientX,py:e.clientY,x:V.x,y:V.y}; $('vImg').setPointerCapture(e.pointerId); e.preventDefault(); });
+$('vImg').addEventListener('pointermove',e=>{ if(!vDrag) return; V.x=vDrag.x+(e.clientX-vDrag.px); V.y=vDrag.y+(e.clientY-vDrag.py); vApply(); });
+['pointerup','pointercancel'].forEach(ev=>$('vImg').addEventListener(ev,()=>{ vDrag=null; }));
+$('vImg').addEventListener('dblclick',e=>{ if(V.s>1.01) vReset(); else vZoom(2.5,e.clientX-innerWidth/2,e.clientY-innerHeight/2); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !$('viewer').classList.contains('hidden')) closeViewer(); });
+
 function setChat(open){
+  chatHover=false;
   $('chatPanel').classList.toggle('open',open);
   if(open){ unread=0; updateBadge(); const l=$('chatList'); l.scrollTop=l.scrollHeight; setTimeout(()=>$('chatInput').focus(),260); }
 }
 function chatReset(){
-  setChat(false); unread=0; updateBadge();
+  setChat(false); unread=0; updateBadge(); setPending(null); closeViewer();
   $('chatList').innerHTML='<div class="chatempty" id="chatEmpty">Zatím tu nikdo nic nenapsal.</div>';
 }
 $('chatBtn').onclick=()=>setChat(!chatOpen());
 $('chatClose').onclick=()=>setChat(false);
-$('chatForm').addEventListener('submit',e=>{ e.preventDefault(); sendChat($('chatInput').value); $('chatInput').value=''; });
+$('chatForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  sendChat($('chatInput').value,pendingImg);
+  $('chatInput').value=''; setPending(null);
+});
+$('chatPlus').onclick=()=>$('chatFile').click();
+$('chatFile').onchange=e=>{ takeFile(e.target.files[0]); e.target.value=''; };
+$('chatPrevX').onclick=()=>setPending(null);
+let chatHover=false;
+$('chatPanel').addEventListener('mouseenter',()=>{ chatHover=true; });
+$('chatPanel').addEventListener('mouseleave',()=>{ chatHover=false; });
+// Ctrl+V: když je myš nad chatem (nebo je v něm kurzor), vloží se obrázek do náhledu
+document.addEventListener('paste',e=>{
+  if(!chatOpen()) return;
+  if(!(chatHover||$('chatPanel').contains(document.activeElement))) return;
+  const items=[...(e.clipboardData?e.clipboardData.items:[])];
+  const it=items.find(i=>i.kind==='file'&&/^image\//.test(i.type));
+  if(it){ e.preventDefault(); takeFile(it.getAsFile()); return; }
+  if(document.activeElement!==$('chatInput')){
+    const t=e.clipboardData&&e.clipboardData.getData('text');
+    if(t){ e.preventDefault(); $('chatInput').value=($('chatInput').value+t).slice(0,500); $('chatInput').focus(); }
+  }
+});
+$('chatPanel').addEventListener('dragover',e=>e.preventDefault());
+$('chatPanel').addEventListener('drop',e=>{ e.preventDefault(); const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) takeFile(f); });
 
 // ---------- admin: příkazy ----------
 function toast(t){
